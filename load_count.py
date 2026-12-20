@@ -8,10 +8,10 @@ Run directly to write two files next to the input:
     -> Raw_counts.csv  word,count (most frequent first), easy to open in Excel
 
 Tune after seeing the dataset:
-  - keep_hyphen   : keep "mag-aral" and "iba't" as one token (True) or split them (False).
+- keep_hyphen   : keep "mag-aral" and "iba't" as one token (True) or split them (False).
                     Covers apostrophes too.
-  - strip_accents : fold "pagbása" -> "pagbasa" (ñ is always kept)
-  - min_len       : drop very short tokens ("ng", "sa") from the vocabulary
+- fold_accents  : fold "pagbása" -> "pagbasa" (ñ is always kept)
+- min_len       : drop very short tokens ("ng", "sa") from the vocabulary (in filter_vocab)
 """
 import csv
 import re
@@ -28,6 +28,7 @@ WORD_HYPHEN_RE = re.compile(rf"[{LETTERS}]+(?:[-'’][{LETTERS}]+)*")
 # Wiki leftovers: HTML tags (<br>, <templatestyles ...>), math/code placeholders
 # (formula_12, codice_3), URLs, HTML entities (&nbsp;) and stray [[ ]] {{ }}.
 MARKUP_RE = re.compile(r"<[^>]*>|\b(?:formula|codice)_\d+\b|https?://\S+|&[a-z]+;|\[\[|\]\]|\{\{|\}\}")
+OTHER_LANGUAGE_RE = re.compile(r"[^\u0020-\u024F\n]") # include other accents
 TABLE_STARTS = ("{|", "|", "!")          # wikitable rows like  !rowspan="1" align="center"|Upuan
 APOSTROPHES = str.maketrans({"\u2019": "'", "\u2018": "'", "\u02bc": "'"})  # curly / modifier -> straight
 MIN_LETTER_SHARE = 0.6                   # below this the line is mostly symbols, IPA, formulas or another script
@@ -37,7 +38,10 @@ MARKER_CHECK_WORDS = 6                   # long lines without any marker are ano
 
 def clean_line(line):
     """Return the line with markup removed, or None if the line is junk."""
-    line = " ".join(MARKUP_RE.sub(" ", line.translate(APOSTROPHES)).split())
+    line = line.translate(APOSTROPHES)
+    line = MARKUP_RE.sub(" ", line)
+    line = OTHER_LANGUAGE_RE.sub(" ", line)
+    line = " ".join(line.split())
     if not line or line.startswith(TABLE_STARTS):
         return None
     words = WORD_RE.findall(line)
@@ -105,12 +109,14 @@ def load_counts(path, lower=True, keep_hyphen=True, fold_accents=True, clean=Tru
         counts.update(tokenize(line, lower, keep_hyphen, fold_accents))
     return counts
 
+
 def write_counts_csv(counts, out_path, encoding="utf-8-sig"):
     """word,count sorted by count (ties alphabetical). utf-8-sig so Excel shows ñ/á correctly."""
     with open(out_path, "w", encoding=encoding, newline="") as f:
         w = csv.writer(f)
         w.writerow(["word", "count"])
         w.writerows(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
 
 def read_counts_csv(path, encoding="utf-8-sig"):
     """Inverse of write_counts_csv: word,count -> Counter."""
@@ -119,9 +125,11 @@ def read_counts_csv(path, encoding="utf-8-sig"):
         next(r, None)                                   # skip header
         return Counter({w: int(n) for w, n in r})
 
+
 def filter_vocab(counts, min_count=1, min_len=3):
     """Vocabulary used for pairing. Counts stay global (use the full Counter for output)."""
     return {w: c for w, c in counts.items() if c >= min_count and len(w) >= min_len}
+
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
@@ -132,6 +140,6 @@ if __name__ == "__main__":
 
     total, kept = clean_file(src, clean_path)
     print(f"[clean] kept {kept:,} of {total:,} lines -> {clean_path}")
-    counts = load_counts(clean_path, clean=False)
+    counts = load_counts(clean_path, clean=False, keep_hyphen=True, fold_accents=True)
     write_counts_csv(counts, counts_path)
     print(f"[count] {sum(counts.values()):,} tokens, {len(counts):,} distinct words -> {counts_path}")

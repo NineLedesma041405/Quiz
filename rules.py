@@ -18,8 +18,8 @@ The hyphen/apostrophe rules need load_count.py to keep '-' and "'" inside words 
 """
 import re
 
-C = "[bcdfghjklmnÃ±pqrstvwxyz]"   # any consonant
-V = "[aeiou]"                    # any vowel
+C = "[bcdfghjklmnñpqrstvwxyz]"   # any consonant
+V = "[aeiouáàâäéèêëíìîïóòôöúùûü]"                    # any vowel
 
 
 class Rule:

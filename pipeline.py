@@ -19,6 +19,7 @@ Run
 import argparse
 import csv
 from collections import Counter
+import time
 
 from load_count import load_counts, read_counts_csv, filter_vocab
 from rules import RULES, rule_pairs
@@ -114,7 +115,11 @@ def demo():
     print("demo OK")
 
 
+from pathlib import Path
+
+
 def main():
+    t0 = time.perf_counter()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input", nargs="?", help="text file (Raw.txt) or word,count CSV (Raw_counts.csv)")
     ap.add_argument("-o", "--output", default="Variants.csv")
@@ -139,10 +144,41 @@ def main():
     else:
         counts = load_counts(args.input)
     vocab = filter_vocab(counts, args.min_count, args.min_len)
+    unique_vocab = set(vocab)
 
     rows = find_variants(counts, vocab, args.mode, args.max_edits, args.min_key_len, args.max_bucket)
     write_csv(rows, args.output, args.encoding)
-    print(f"{len(rows)} pairs -> {args.output}")
+
+    cand_stats = {}
+    verified_ed1_count = None
+    rules_out = None
+    rules_rows = None
+
+    if args.mode == "edit":
+        cands = candidate_pairs(
+            unique_vocab,
+            max_edits=args.max_edits,
+            min_key_len=args.min_key_len,
+            max_bucket=args.max_bucket,
+            stats=cand_stats,
+        )
+        if args.max_edits == 1:
+            verified_ed1_count = sum(1 for a, b in cands if edit1_diff(a, b) is not None)
+
+        out_path = Path(args.output)
+        rules_out = out_path.with_name(f"{out_path.stem}_rules{out_path.suffix}")
+        rules_rows = find_variants(counts, vocab, "rules", args.max_edits, args.min_key_len, args.max_bucket)
+        write_csv(rules_rows, str(rules_out), args.encoding)
+
+    elapsed = time.perf_counter() - t0
+    print(f"{len(rows)} pairs -> {args.output} ({elapsed:.2f}s)")
+    print(f"vocab_size:         {len(unique_vocab)}")
+    if args.mode == "edit":
+        print(f"candidate_pairs:    {cand_stats.get('pairs', 0)}")
+        print(f"bucket_stats:       {cand_stats}")
+        if verified_ed1_count is not None:
+            print(f"verified_ed1_pairs: {verified_ed1_count}")
+        print(f"rules_pairs:        {len(rules_rows)} -> {rules_out}")
 
 
 if __name__ == "__main__":
