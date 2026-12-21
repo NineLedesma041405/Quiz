@@ -119,7 +119,9 @@ from pathlib import Path
 
 
 def main():
-    t0 = time.perf_counter()
+
+    total_start = time.perf_counter()
+
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input", nargs="?", help="text file (Raw.txt) or word,count CSV (Raw_counts.csv)")
     ap.add_argument("-o", "--output", default="Variants.csv")
@@ -146,7 +148,12 @@ def main():
     vocab = filter_vocab(counts, args.min_count, args.min_len)
     unique_vocab = set(vocab)
 
+    t0 = time.perf_counter()
+
     rows = find_variants(counts, vocab, args.mode, args.max_edits, args.min_key_len, args.max_bucket)
+
+    elapsed = time.perf_counter() - t0
+
     write_csv(rows, args.output, args.encoding)
 
     cand_stats = {}
@@ -170,16 +177,17 @@ def main():
         rules_rows = find_variants(counts, vocab, "rules", args.max_edits, args.min_key_len, args.max_bucket)
         write_csv(rules_rows, str(rules_out), args.encoding)
 
-    elapsed = time.perf_counter() - t0
+    total_runtime = time.perf_counter() - total_start
+
     print(f"{len(rows)} pairs -> {args.output} ({elapsed:.2f}s)")
-    print(f"vocab_size:         {len(unique_vocab)}")
+    print(f"vocab_size:         {len(unique_vocab)}") 
+    print(f"Total runtime: {total_runtime:.2f}s")
     if args.mode == "edit":
         print(f"candidate_pairs:    {cand_stats.get('pairs', 0)}")
         print(f"bucket_stats:       {cand_stats}")
         if verified_ed1_count is not None:
             print(f"verified_ed1_pairs: {verified_ed1_count}")
         print(f"rules_pairs:        {len(rules_rows)} -> {rules_out}")
-
 
 if __name__ == "__main__":
     main()
